@@ -3,7 +3,11 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 [DEFAULT]
-prefs = ["zen.workspaces.separate-essentials=false"]
+prefs = [
+  "zen.workspaces.separate-essentials=false",
+  "zen.library.enabled=true",
+  "zen.library.last-tab=history",
+]
 support-files = [
   "head.js",
 ]

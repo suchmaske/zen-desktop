@@ -97,6 +97,22 @@ add_task(async function test_Pin_Targets_Filter() {
     "Folders in unlocked spaces sharing the tab's container are targets"
   );
 
+  ok(
+    !(await gZenWorkspaces.archiveWorkspace(locked.uuid)),
+    "A locked space cannot be archived"
+  );
+  await gZenWorkspaces.archiveWorkspace(other.uuid);
+  ok(
+    !gZenFolders.getPinTargetsForTab(tab).includes(there),
+    "Folders in archived spaces cannot be targeted"
+  );
+  await gZenWorkspaces.restoreWorkspace(other.uuid);
+  await gZenWorkspaces.changeWorkspace(home);
+  ok(
+    gZenFolders.getPinTargetsForTab(tab).includes(there),
+    "Restoring a space brings its folders back"
+  );
+
   const containerTab = await openSelectedTab({ userContextId: 1 });
   Assert.deepEqual(
     gZenFolders.getPinTargetsForTab(containerTab).map(folder => folder.label),

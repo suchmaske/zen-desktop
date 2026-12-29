@@ -3,10 +3,9 @@
 
 "use strict";
 
-const Library = customElements.get("zen-library");
-
 async function openSpacesSection() {
-  Library.toggle("spaces");
+  document.getElementById("cmd_zenManageWorkspaces").doCommand();
+  const Library = customElements.get("zen-library");
   const library = document.querySelector("zen-library");
   await TestUtils.waitForCondition(
     () =>
@@ -19,6 +18,7 @@ async function openSpacesSection() {
 }
 
 async function closeLibrary() {
+  const Library = customElements.get("zen-library");
   if (!Library.isLibraryOpen) {
     return;
   }
@@ -41,7 +41,10 @@ add_task(async function test_library_lists_and_restores_archived() {
   const entry = section.querySelector(
     `.zen-library-archived-space[data-uuid="${second.uuid}"]`
   );
-  ok(entry, "Archived space is listed under Archived");
+  ok(
+    BrowserTestUtils.isVisible(entry),
+    "Archived space is listed under Archived"
+  );
 
   entry.querySelector(".zen-library-archived-space-restore").click();
   await TestUtils.waitForCondition(
@@ -77,16 +80,19 @@ add_task(async function test_library_delete_asks_first() {
       return true;
     },
   };
-  section
-    .querySelector(
-      `.zen-library-archived-space[data-uuid="${second.uuid}"] .zen-library-archived-space-delete`
-    )
-    .click();
-  await TestUtils.waitForCondition(
-    () => !gZenWorkspaces.getWorkspaceFromId(second.uuid),
-    "Confirmed delete removes the space"
-  );
-  Services.prompt = original;
+  try {
+    section
+      .querySelector(
+        `.zen-library-archived-space[data-uuid="${second.uuid}"] .zen-library-archived-space-delete`
+      )
+      .click();
+    await TestUtils.waitForCondition(
+      () => !gZenWorkspaces.getWorkspaceFromId(second.uuid),
+      "Confirmed delete removes the space"
+    );
+  } finally {
+    Services.prompt = original;
+  }
   is(confirmCalls, 1, "Delete asks for confirmation first");
 
   await closeLibrary();

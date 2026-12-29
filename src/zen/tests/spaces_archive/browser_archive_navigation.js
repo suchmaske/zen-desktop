@@ -41,18 +41,29 @@ add_task(async function test_index_shortcut_skips_archived() {
 });
 
 add_task(async function test_move_tab_menu_skips_archived() {
-  const [, second] = await createTestSpaces(2);
+  const [first, second] = await createTestSpaces(2);
   await gZenWorkspaces.archiveWorkspace(second.uuid);
-  gZenWorkspaces.updateWorkspacesChangeContextMenu();
-
   const popup = document.getElementById("moveTabOptionsMenu");
-  if (popup) {
-    ok(
-      !popup.querySelector(`menuitem[zen-workspace-id="${second.uuid}"]`),
-      "Move tab menu has no entry for the archived space"
+  const previousTab = TabContextMenu.contextTab;
+  TabContextMenu.contextTab = gBrowser.selectedTab;
+  try {
+    popup.dispatchEvent(new Event("popupshowing"));
+    const labels = Array.from(
+      popup.querySelectorAll(":scope > menu"),
+      menu => menu.label
     );
+    ok(
+      labels.some(label => label.endsWith(first.name)),
+      "Visible space listed"
+    );
+    ok(
+      !labels.some(label => label.endsWith(second.name)),
+      "Move tab menu skips archived spaces"
+    );
+  } finally {
+    popup.dispatchEvent(new Event("popuphidden"));
+    TabContextMenu.contextTab = previousTab;
   }
-
   await gZenWorkspaces.restoreWorkspace(second.uuid);
 });
 
@@ -75,4 +86,24 @@ add_task(async function test_reorder_counts_visible_positions() {
   );
 
   await gZenWorkspaces.restoreWorkspace(second.uuid);
+});
+
+add_task(async function test_direct_navigation_skips_archived() {
+  const [first, second] = await createTestSpaces(2);
+  await gZenWorkspaces.archiveWorkspace(second.uuid);
+  for (const match of [second.uuid, second.name]) {
+    is(
+      gZenWorkspaces.resolveWorkspaceFromCLIString(match),
+      null,
+      "Command line ignores archived spaces"
+    );
+  }
+  await gZenWorkspaces.changeWorkspaceWithID(second.uuid);
+  is(gZenWorkspaces.activeWorkspace, first.uuid, "Direct switch ignored");
+  await gZenWorkspaces.restoreWorkspace(second.uuid);
+  is(
+    gZenWorkspaces.resolveWorkspaceFromCLIString(second.name)?.uuid,
+    second.uuid,
+    "Restored space is searchable again"
+  );
 });

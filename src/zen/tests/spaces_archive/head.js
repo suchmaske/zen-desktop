@@ -14,7 +14,9 @@ async function createTestSpaces(count) {
   const spaces = [];
   for (let i = 0; i < count; i++) {
     spaces.push(
-      await gZenWorkspaces.createAndSaveWorkspace(`Archive Test ${i}`)
+      await gZenWorkspaces.createAndSaveWorkspace(
+        `Archive Test ${gZenWorkspaces.getWorkspaces().length}`
+      )
     );
   }
   await gZenWorkspaces.changeWorkspace(spaces[0]);

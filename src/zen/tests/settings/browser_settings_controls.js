@@ -240,3 +240,17 @@ add_task(async function test_update_settings() {
   );
   await BrowserTestUtils.closeWindow(win);
 });
+
+add_task(async function test_archive_tab_policy() {
+  const pref = "zen.workspaces.archive.normal-tabs";
+  await SpecialPowers.pushPrefEnv({ set: [[pref, "keep"]] });
+  const win = await openSettingsWindow();
+  const toggle = toggleFor(win, pref);
+  ok(!toggle.pressed, "Keeping unpinned tabs leaves the toggle off");
+  await clickToggle(toggle);
+  is(Services.prefs.getStringPref(pref), "close", "Opt in to closing tabs");
+  await clickToggle(toggle);
+  is(Services.prefs.getStringPref(pref), "keep", "Return to unloading tabs");
+  await BrowserTestUtils.closeWindow(win);
+  await SpecialPowers.popPrefEnv();
+});
