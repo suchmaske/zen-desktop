@@ -806,8 +806,9 @@ class nsZenWorkspaces {
       return (
         workspaces.find(
           workspace =>
-            workspace.uuid === value ||
-            workspace.name?.toLowerCase() === value.toLowerCase()
+            !this.isWorkspaceArchived(workspace) &&
+            (workspace.uuid === value ||
+              workspace.name?.toLowerCase() === value.toLowerCase())
         ) || null
       );
     } catch {
@@ -833,10 +834,11 @@ class nsZenWorkspaces {
    * Spaces that take part in navigation. Archived spaces keep their data and
    * tabs, but are left out of the switcher, shortcuts, swipes and menus.
    *
+   * @param {boolean} [includeSynced] Read synced spaces from a separate window
    * @returns {Array<object>} The spaces that are not archived
    */
-  getVisibleWorkspaces() {
-    return this.getWorkspaces().filter(
+  getVisibleWorkspaces(includeSynced = false) {
+    return this.getWorkspaces(includeSynced).filter(
       workspace => !this.isWorkspaceArchived(workspace)
     );
   }
@@ -1504,6 +1506,13 @@ class nsZenWorkspaces {
     document.getElementById("context_zenLockSpacesNow").hidden =
       !lazy.ZenSpaceLock.hasUnlockedSpaces();
     document
+      .getElementById("context_zenArchiveWorkspace")
+      .toggleAttribute(
+        "disabled",
+        lazy.ZenSpaceLock.isLocked(space) ||
+          this.getVisibleWorkspaces().length <= 1
+      );
+    document
       .getElementById("context_zenShareWorkspace")
       .toggleAttribute("disabled", lazy.ZenSpaceLock.isLocked(space));
   }
@@ -1636,6 +1645,7 @@ class nsZenWorkspaces {
       this.privateWindowOrDisabled ||
       !workspace ||
       this.isWorkspaceArchived(workspace) ||
+      this.isSpaceLocked(aWorkspaceId) ||
       visibleWorkspaces.length <= 1
     ) {
       return false;
@@ -2190,7 +2200,10 @@ class nsZenWorkspaces {
   }
 
   async changeWorkspace(workspace, ...args) {
-    if (!this.workspaceEnabled) {
+    if (
+      !this.workspaceEnabled ||
+      this.isWorkspaceArchived(this.getWorkspaceFromId(workspace?.uuid))
+    ) {
       return workspace;
     }
     this.finishSwitchAnimations();
@@ -2863,6 +2876,9 @@ class nsZenWorkspaces {
       !aTab.hasAttribute("zen-essential")
     ) {
       if (this.isWorkspaceArchived(this.getWorkspaceFromId(tabSpace))) {
+        if (this.isSpaceLocked(tabSpace)) {
+          return true;
+        }
         // Don't bring an archived space back through one of its tabs, take
         // the tab along into the space we are in instead.
         this.moveTabToWorkspace(aTab, this.activeWorkspace);
@@ -3943,6 +3959,9 @@ class nsZenWorkspaces {
           return;
         }
         if (this.isWorkspaceArchived(workspaceToSwitch)) {
+          if (this.isSpaceLocked(workspaceToSwitch.uuid)) {
+            return;
+          }
           if (!tab.hasAttribute("zen-essential")) {
             this.moveTabToWorkspace(tab, this.activeWorkspace);
           }

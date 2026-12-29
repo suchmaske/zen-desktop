@@ -276,7 +276,7 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
       group => group.isZenFolder && !group.isLiveFolder
     );
     const profiles = new Map();
-    for (const space of gZenWorkspaces.getWorkspaces()) {
+    for (const space of gZenWorkspaces.getVisibleWorkspaces()) {
       const containerId = space.containerTabId || 0;
       if (!profiles.has(containerId)) {
         profiles.set(containerId, []);
@@ -2552,6 +2552,7 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
       const space = gZenWorkspaces.getWorkspaceFromId(spaceId);
       return (
         !!space &&
+        !gZenWorkspaces.isWorkspaceArchived(space) &&
         !gZenWorkspaces.isSpaceLocked(spaceId) &&
         (space.containerTabId ?? 0) === tab.userContextId
       );
