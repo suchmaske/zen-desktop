@@ -126,7 +126,7 @@ export class ZenUrlbarProviderSpaces extends UrlbarProvider {
     }
     const label = labelFor("zen-action-focus-on");
     const activeSpaceId = window.gZenWorkspaces.activeWorkspace;
-    return (window.gZenWorkspaces.getWorkspaces() ?? [])
+    return (window.gZenWorkspaces.getVisibleWorkspaces() ?? [])
       .filter(space => space.uuid !== activeSpaceId)
       .map(space => ({
         label,

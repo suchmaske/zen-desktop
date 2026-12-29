@@ -109,6 +109,7 @@ zen-settings-window-integrations-notion = Recent pages on Notion tabs
 zen-settings-window-integrations-figma = Recent files on Figma tabs
 zen-settings-window-spaces-header = Spaces
 zen-settings-window-spaces-sync-pinned-only = Only sync pinned tabs between windows
+zen-settings-window-spaces-close-on-archive = Close unpinned tabs when archiving a space
 zen-settings-window-spaces-force-container = Switch to the space where a container is set as default when opening container tabs
 zen-settings-window-spaces-hide-default-container = Hide the container indicator for a space’s default container
 
