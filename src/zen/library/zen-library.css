@@ -1543,8 +1543,13 @@ zen-library-history-section {
     margin: 0;
     opacity: var(--zen-opacity-70);
 
-    &:hover {
+    &:is(:hover, :focus-visible) {
       opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-outline-offset);
     }
   }
 }

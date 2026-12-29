@@ -189,9 +189,11 @@ library-spaces-name-button =
     .title = Rename space
 library-spaces-archived-title = Archived
 library-spaces-archived-restore-button =
-    .tooltiptext = Restore space
+    .title = Restore space
+    .aria-label = Restore space { $name }
 library-spaces-archived-delete-button =
-    .tooltiptext = Delete space
+    .title = Delete space
+    .aria-label = Delete space { $name }
 
 library-boosts-search-placeholder =
     .placeholder = Search Boosts…

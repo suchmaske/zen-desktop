@@ -1149,6 +1149,7 @@ export class ZenLibrarySpacesSection extends MozLitElement {
   #renderArchivedSpace(workspace) {
     const hasIcon = gZenWorkspaces.workspaceHasIcon(workspace);
     const icon = gZenWorkspaces.getWorkspaceIcon(workspace);
+    const l10nArgs = JSON.stringify({ name: workspace.name });
     return html`
       <div class="zen-library-archived-space" data-uuid=${workspace.uuid}>
         <span class="zen-library-archived-space-icon" ?no-icon=${!hasIcon}>
@@ -1159,9 +1160,11 @@ export class ZenLibrarySpacesSection extends MozLitElement {
           }
         </span>
         <span class="zen-library-archived-space-name">${workspace.name}</span>
-        <toolbarbutton
+        <button
+          type="button"
           class="toolbarbutton-1 zen-library-archived-space-restore"
           data-l10n-id="library-spaces-archived-restore-button"
+          data-l10n-args=${l10nArgs}
           @click=${() => gZenWorkspaces.restoreWorkspace(workspace.uuid)}
         >
           <img
@@ -1170,10 +1173,12 @@ export class ZenLibrarySpacesSection extends MozLitElement {
             draggable="false"
             alt=""
           />
-        </toolbarbutton>
-        <toolbarbutton
+        </button>
+        <button
+          type="button"
           class="toolbarbutton-1 zen-library-archived-space-delete"
           data-l10n-id="library-spaces-archived-delete-button"
+          data-l10n-args=${l10nArgs}
           @click=${() =>
             gZenWorkspaces.confirmAndRemoveWorkspace(workspace.uuid)}
         >
@@ -1183,7 +1188,7 @@ export class ZenLibrarySpacesSection extends MozLitElement {
             draggable="false"
             alt=""
           />
-        </toolbarbutton>
+        </button>
       </div>
     `;
   }

@@ -46,10 +46,29 @@ add_task(async function test_library_lists_and_restores_archived() {
     "Archived space is listed under Archived"
   );
 
-  entry.querySelector(".zen-library-archived-space-restore").click();
+  const restore = entry.querySelector(".zen-library-archived-space-restore");
+  const remove = entry.querySelector(".zen-library-archived-space-delete");
+  await document.l10n.translateElements([restore, remove]);
+  for (const button of [restore, remove]) {
+    ok(
+      button.getAttribute("aria-label")?.includes(second.name),
+      "The accessible name identifies the archived space"
+    );
+  }
+
+  await SpecialPowers.pushPrefEnv({ set: [["accessibility.tabfocus", 7]] });
+  restore.focus();
+  is(document.activeElement, restore, "Restore takes focus");
+  EventUtils.synthesizeKey("KEY_Tab");
+  is(document.activeElement, remove, "Tab moves to Delete");
+  EventUtils.synthesizeKey("KEY_Tab", { shiftKey: true });
+  is(document.activeElement, restore, "Shift+Tab returns to Restore");
+  await SpecialPowers.popPrefEnv();
+
+  EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(
     () => gZenWorkspaces.activeWorkspace === second.uuid,
-    "Restore switches to the space"
+    "Enter restores the space and switches to it"
   );
   await section.updateComplete;
   ok(
@@ -77,15 +96,28 @@ add_task(async function test_library_delete_asks_first() {
     QueryInterface: ChromeUtils.generateQI([Ci.nsIPromptService]),
     confirm() {
       confirmCalls++;
-      return true;
+      return confirmCalls === 2;
     },
   };
   try {
-    section
-      .querySelector(
-        `.zen-library-archived-space[data-uuid="${second.uuid}"] .zen-library-archived-space-delete`
-      )
-      .click();
+    const remove = section.querySelector(
+      `.zen-library-archived-space[data-uuid="${second.uuid}"] .zen-library-archived-space-delete`
+    );
+    remove.focus();
+    is(document.activeElement, remove, "Delete takes focus");
+    EventUtils.synthesizeKey(" ");
+    await TestUtils.waitForCondition(
+      () => confirmCalls === 1,
+      "Space prompts for confirmation"
+    );
+    ok(
+      gZenWorkspaces.isWorkspaceArchived(
+        gZenWorkspaces.getWorkspaceFromId(second.uuid)
+      ),
+      "Cancel keeps the space archived"
+    );
+
+    remove.click();
     await TestUtils.waitForCondition(
       () => !gZenWorkspaces.getWorkspaceFromId(second.uuid),
       "Confirmed delete removes the space"
@@ -93,7 +125,7 @@ add_task(async function test_library_delete_asks_first() {
   } finally {
     Services.prompt = original;
   }
-  is(confirmCalls, 1, "Delete asks for confirmation first");
+  is(confirmCalls, 2, "Each delete attempt asks once");
 
   await closeLibrary();
 });
