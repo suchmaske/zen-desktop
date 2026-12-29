@@ -83,7 +83,7 @@
     const XUL = `
       <html:video id="zen-welcome-video" autoplay="" loop="" muted=""
                     disablepictureinpicture="" tabindex="-1"
-                    src="chrome://browser/content/zen-videos/welcome-background.mp4"></html:video>
+                    src="chrome://browser/content/zen-videos/welcome-background.webm"></html:video>
       <html:div id="zen-welcome">
         <html:div id="zen-welcome-start">
           <html:h1 id="zen-welcome-title"></html:h1>
@@ -565,12 +565,6 @@
           if (!Array.isArray(profiles)) {
             // Single profile browsers report no profile list.
             profiles = [null];
-          }
-          if (key === "arc") {
-            profiles = [
-              profiles.find(profile => profile?.id === "Default") ??
-                profiles[0],
-            ];
           }
           const nameId = migrator.constructor.displayNameL10nID;
           let displayName = nameId;

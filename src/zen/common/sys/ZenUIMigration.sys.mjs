@@ -15,7 +15,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 class nsZenUIMigration {
   PREF_NAME = "zen.ui.migration.version";
-  MIGRATION_VERSION = 8;
+  MIGRATION_VERSION = 10;
+  RENAMED_PREFS = {
+    "zen.tabs.select-recently-used-on-close": "browser.tabs.selectMRUOnClose",
+  };
 
   init(isNewProfile) {
     if (!isNewProfile) {
@@ -25,6 +28,7 @@ class nsZenUIMigration {
         console.error("ZenUIMigration: Error during migration", e);
       }
     }
+    this.#migrateRenamedPrefs();
     this.#migrateLibraryButton();
     this.clearVariables();
     if (this.shouldRestart) {
@@ -52,6 +56,27 @@ class nsZenUIMigration {
 
   clearVariables() {
     this._migrationVersion = this.MIGRATION_VERSION;
+  }
+
+  #migrateRenamedPrefs() {
+    const { prefs } = Services;
+    for (const [oldPref, newPref] of Object.entries(this.RENAMED_PREFS)) {
+      if (!prefs.prefHasUserValue(oldPref)) {
+        continue;
+      }
+      switch (prefs.getPrefType(oldPref)) {
+        case prefs.PREF_BOOL:
+          prefs.setBoolPref(newPref, prefs.getBoolPref(oldPref));
+          break;
+        case prefs.PREF_INT:
+          prefs.setIntPref(newPref, prefs.getIntPref(oldPref));
+          break;
+        case prefs.PREF_STRING:
+          prefs.setStringPref(newPref, prefs.getStringPref(oldPref));
+          break;
+      }
+      prefs.clearUserPref(oldPref);
+    }
   }
 
   #migrateLibraryButton() {
@@ -215,6 +240,18 @@ class nsZenUIMigration {
       Services.prefs.clearUserPref("gfx.blacklist.video-overlay.failureid");
       this.shouldRestart = true;
     }
+  }
+
+  _migrateV10() {
+    const oldMethod = "zen.glance.activation-method";
+    let modifiers = "alt";
+    if (!Services.prefs.getBoolPref("zen.glance.enabled", true)) {
+      modifiers = "none";
+    } else if (Services.prefs.prefHasUserValue(oldMethod)) {
+      modifiers = Services.prefs.getStringPref(oldMethod);
+    }
+    Services.prefs.setStringPref("zen.glance.activation-modifiers", modifiers);
+    Services.prefs.clearUserPref(oldMethod);
   }
 }
 

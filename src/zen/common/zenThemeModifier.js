@@ -121,7 +121,7 @@
         if (AppConstants.platform == "macosx") {
           const targetRadius = window.matchMedia("(-moz-mac-tahoe-theme)")
             .matches
-            ? 11
+            ? 14
             : 10;
           document.documentElement.style.setProperty(
             "--zen-border-radius",
@@ -168,6 +168,9 @@
           ?.hasAttribute("zen-split-view") &&
         Services.prefs.getBoolPref("zen.view.borderless-fullscreen", true)
       ) {
+        separation = 0;
+      }
+      if (document.documentElement.hasAttribute("zen-little-window")) {
         separation = 0;
       }
       // In order to still use it on fullscreen, even if it's 0px, add .1px (almost invisible)

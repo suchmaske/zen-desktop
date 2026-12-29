@@ -6,6 +6,8 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ZenKeyboardShortcuts:
+    "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
   ZenLibraryWidget: "moz-src:///zen/library/ZenLibraryWidget.sys.mjs",
 });
 
@@ -108,7 +110,6 @@ export const ZenCustomizableUI = new (class {
       const width = `${Math.max(minWidth, rawWidth)}px`;
       toolbox.removeAttribute("style");
       toolbox.style.width = width;
-      toolbox.style.setProperty("--zen-sidebar-width", width);
       toolbox.setAttribute("width", width);
     }
 
@@ -138,7 +139,6 @@ export const ZenCustomizableUI = new (class {
       }
       const value = `${Math.round(width)}px`;
       toolbox.style.width = value;
-      toolbox.style.setProperty("--zen-sidebar-width", value);
       toolbox.setAttribute("width", value);
       this.#dispatchResizeEvent(window);
     };
@@ -246,7 +246,6 @@ export const ZenCustomizableUI = new (class {
         return;
       }
       toolbox.style.width = defaultWidth;
-      toolbox.style.setProperty("--zen-sidebar-width", defaultWidth);
       toolbox.setAttribute("width", defaultWidth);
       this.#dispatchResizeEvent(window);
     });
@@ -268,10 +267,10 @@ export const ZenCustomizableUI = new (class {
     if (Services.prefs.getBoolPref(kCompactModeHintPref, false)) {
       return;
     }
-    const shortcut =
-      window.gZenKeyboardShortcutsManager?.getShortcutDisplayFromCommand(
-        kCompactModeToggleCommand
-      );
+    const shortcut = lazy.ZenKeyboardShortcuts.getShortcutDisplayFromCommand(
+      window,
+      kCompactModeToggleCommand
+    );
     if (!shortcut) {
       return;
     }

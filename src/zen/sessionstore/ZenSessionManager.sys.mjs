@@ -11,6 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenLiveFoldersManager:
     "resource:///modules/zen/ZenLiveFoldersManager.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionFile: "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   SessionStartup:
@@ -26,7 +27,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
   "gShouldLog",
   "zen.session-store.log",
-  true
+  false
 );
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
@@ -135,8 +136,10 @@ export class nsZenSessionManager {
   }
 
   async #getBackupRecoveryOrder() {
-    // Also add the most recent backup file to the recovery order
-    let backupFiles = [PathUtils.join(this.#backupFolderPath, "clean.jsonlz4")];
+    let backupFiles = [
+      PathUtils.join(this.#backupFolderPath, "clean.jsonlz4"),
+      PathUtils.join(this.#backupFolderPath, "recovery.baklz4"),
+    ];
     let prefix = PathUtils.join(this.#backupFolderPath, "zen-sessions-");
     try {
       let files = await IOUtils.getChildren(this.#backupFolderPath);
@@ -144,7 +147,7 @@ export class nsZenSessionManager {
         .filter(file => file.startsWith(prefix))
         .sort()
         .reverse();
-      backupFiles.push(files[0]);
+      backupFiles.push(...files);
     } catch {
       /* ignore errors reading backup folder */
     }
@@ -216,32 +219,26 @@ export class nsZenSessionManager {
           e
         );
       }
-      try {
-        data.recoveryData = await IOUtils.readJSON(
-          PathUtils.join(
-            Services.dirsvc.get("ProfD", Ci.nsIFile).path,
-            "sessionstore-backups",
-            "recovery.jsonlz4"
-          ),
-          { decompress: true }
-        );
-        this.log("Recovered recovery data from sessionstore-backups");
-      } catch {
-        /* ignore errors reading recovery data */
+      const options = { decompress: true };
+      if (
+        Services.prefs.getBoolPref(
+          "browser.sessionstore.encryption.available",
+          false
+        )
+      ) {
+        options.decrypt = "sessionstore";
       }
-      if (!data.recoveryData) {
+      for (const key of lazy.SessionFile.Paths.loadOrder) {
+        const path = lazy.SessionFile.Paths[key];
+        if (!path) {
+          continue;
+        }
         try {
-          data.recoveryData = await IOUtils.readJSON(
-            PathUtils.join(
-              Services.dirsvc.get("ProfD", Ci.nsIFile).path,
-              "sessionstore-backups",
-              "recovery.jsonlz4"
-            ),
-            { decompress: true }
-          );
-          this.log("Recovered recovery data from sessionstore-backups");
+          data.recoveryData = await IOUtils.readJSON(path, options);
+          this.log(`Recovered session data for migration from ${key}`);
+          break;
         } catch {
-          /* ignore errors reading recovery data */
+          /* ignore this candidate and try the next one */
         }
       }
       this._migrationData = data;
@@ -265,15 +262,15 @@ export class nsZenSessionManager {
       for (const backupFile of await this.#getBackupRecoveryOrder()) {
         try {
           let data = await IOUtils.readJSON(backupFile, { decompress: true });
-          this.log(`Recovered data from backup file ${backupFile}`);
           if (!data?.spaces?.length) {
+            this.log(`Backup file ${backupFile} has no spaces, skipping`);
             continue;
           }
+          this.log(`Recovered data from backup file ${backupFile}`);
           this._dataFromFile = data;
           break;
         } catch (e) {
-          /* ignore errors reading backup files */
-          console.error(`Failed to read backup file ${backupFile}`, e);
+          this.log(`Failed to read backup file ${backupFile}`, e);
         }
       }
     }
@@ -318,23 +315,10 @@ export class nsZenSessionManager {
     delete this._dataFromFile;
   }
 
+  /**
+   * Whether the user asked for only the pinned tabs to come back.
+   */
   get #shouldRestoreOnlyPinned() {
-    let buildId = Services.appinfo.platformBuildID;
-    let lastBuildId = Services.prefs.getStringPref(LAST_BUILD_ID_PREF, "");
-    let buildIdChanged = buildId !== lastBuildId;
-    if (buildIdChanged) {
-      // If the build ID has changed since the last session, it means the user has updated the app,
-      // so we should not remove the unpinned tabs as they might want to keep them after the update.
-      this.log(
-        "Build ID has changed since last session, not restoring only pinned tabs",
-        {
-          buildId,
-          lastBuildId,
-        }
-      );
-      Services.prefs.setStringPref(LAST_BUILD_ID_PREF, buildId);
-      return false;
-    }
     return (
       Services.prefs.getIntPref("browser.startup.page", 1) !==
         BROWSER_STARTUP_RESUME_SESSION ||
@@ -347,6 +331,26 @@ export class nsZenSessionManager {
       lazy.SessionStartup.previousSessionCrashed &&
       Services.prefs.getBoolPref("browser.sessionstore.resume_from_crash")
     );
+  }
+
+  /**
+   * Whether this is the first startup of a new build. This stores the current
+   * build ID, so it must only be called once per startup.
+   *
+   * @returns {boolean}
+   */
+  #checkForUpdatedBuild() {
+    const buildId = Services.appinfo.platformBuildID;
+    const lastBuildId = Services.prefs.getStringPref(LAST_BUILD_ID_PREF, "");
+    if (buildId === lastBuildId) {
+      return false;
+    }
+    this.log("Build ID has changed since last session", {
+      buildId,
+      lastBuildId,
+    });
+    Services.prefs.setStringPref(LAST_BUILD_ID_PREF, buildId);
+    return true;
   }
 
   /**
@@ -370,13 +374,6 @@ export class nsZenSessionManager {
       initialState.savedGroups = [];
     }
     if (!lazy.gWindowSyncEnabled) {
-      if (initialState?.windows?.length && this.#shouldRestoreOnlyPinned) {
-        this.log("Window sync disabled, restoring only pinned tabs");
-        for (let i = 0; i < initialState.windows.length; i++) {
-          let winData = initialState.windows[i];
-          winData.tabs = (winData.tabs || []).filter(tab => tab.pinned);
-        }
-      }
       return initialState;
     }
     const allowRestoreUnsynced = Services.prefs.getBoolPref(
@@ -407,6 +404,8 @@ export class nsZenSessionManager {
       this.log("No windows found in initial state, creating an empty one");
       initialState ||= {};
       initialState.windows ||= [];
+      // SessionStartup reads savedGroups off whatever we hand back.
+      initialState.savedGroups ||= [];
       initialState.windows.push({
         tabs: [],
       });
@@ -424,16 +423,24 @@ export class nsZenSessionManager {
    *        The initial session state read from the session file, possibly modified by onFileRead.
    */
   onCrashCheckpoints(initialState) {
+    // When we don't have browser.startup.page set to resume session,
+    // we only want to restore the pinned tabs into the new windows. Users
+    // might still want their unpinned tabs after an update or a crash.
+    // The build check goes first, as it always has to store the build ID.
+    const restoreOnlyPinned =
+      !this.#checkForUpdatedBuild() &&
+      this.#shouldRestoreOnlyPinned &&
+      !this.#shouldRestoreFromCrash;
     if (!lazy.gWindowSyncEnabled) {
+      if (restoreOnlyPinned) {
+        this.log("Window sync disabled, restoring only pinned tabs");
+        for (const winData of initialState?.windows || []) {
+          winData.tabs = (winData.tabs || []).filter(tab => tab.pinned);
+        }
+      }
       return;
     }
-    // When we don't have browser.startup.page set to resume session,
-    // we only want to restore the pinned tabs into the new windows.
-    if (
-      this.#shouldRestoreOnlyPinned &&
-      !this.#shouldRestoreFromCrash &&
-      this.#sidebarWithoutCloning?.tabs
-    ) {
+    if (restoreOnlyPinned && this.#sidebarWithoutCloning?.tabs) {
       this.log("Restoring only pinned tabs into windows");
       const sidebar = this.#sidebarWithoutCloning;
       sidebar.tabs = (sidebar.tabs || []).filter(tab => tab.pinned);
@@ -455,6 +462,9 @@ export class nsZenSessionManager {
           winData.isTaskbarTab
         ) {
           continue;
+        }
+        if (restoreOnlyPinned) {
+          winData.tabs = (winData.tabs || []).filter(tab => tab.pinned);
         }
         this.#restoreWindowData(winData);
       }
@@ -585,7 +595,11 @@ export class nsZenSessionManager {
    */
   #isWindowSaveable(aWinData) {
     return (
-      !aWinData.isPopup && !aWinData.isTaskbarTab && !aWinData.isZenUnsynced
+      !aWinData.isPopup &&
+      !aWinData.isTaskbarTab &&
+      !aWinData.isZenUnsynced &&
+      // Still starting up or already tearing down.
+      !!aWinData.spaces?.length
     );
   }
 
@@ -605,13 +619,15 @@ export class nsZenSessionManager {
       // browsing mode. We also don't want to save if there are no windows.
       return;
     }
-    const cleanPath = PathUtils.join(this.#backupFolderPath, "clean.jsonlz4");
-    IOUtils.copy(this.#storeFilePath, cleanPath, { recursive: true }).catch(
-      () => {
-        /* ignore errors creating clean backup, as it is not critical and
-         * we want to save the session even if we fail to create it */
-      }
-    );
+    if (this.#sidebarWithoutCloning?.spaces?.length) {
+      const cleanPath = PathUtils.join(this.#backupFolderPath, "clean.jsonlz4");
+      IOUtils.copy(this.#storeFilePath, cleanPath, { recursive: true }).catch(
+        () => {
+          /* ignore errors creating clean backup, as it is not critical and
+           * we want to save the session even if we fail to create it */
+        }
+      );
+    }
     this.#collectWindowData(windows);
     // Let interested consumers (e.g. Firefox Sync) know fresh sidebar data
     // is available, without this module knowing anything about them.
@@ -660,6 +676,10 @@ export class nsZenSessionManager {
    */
   async #createBackupsIfNeeded() {
     if (!SHOULD_BACKUP_FILE) {
+      return;
+    }
+    if (!this.#sidebarWithoutCloning?.spaces?.length) {
+      this.log("Session file has no spaces, skipping backup");
       return;
     }
     try {
@@ -759,11 +779,7 @@ export class nsZenSessionManager {
       return false;
     }
     // See gh-12152.
-    let isBlank = this.#isBlankTabData(tabData);
-    if (isBlank) {
-      this.log("Skipping blank tab data", tabData);
-    }
-    return !!tabData.zenSyncId || !isBlank;
+    return !!tabData.zenSyncId || !this.#isBlankTabData(tabData);
   }
 
   /**
@@ -859,10 +875,9 @@ export class nsZenSessionManager {
     // as they should be the same as the ones in the sidebar.
     if (lazy.gSyncOnlyPinnedTabs) {
       let pinnedTabs = (sidebar.tabs || []).filter(tab => tab.pinned);
-      let unpinedWindowTabs = [];
-      if (!this.#shouldRestoreOnlyPinned) {
-        unpinedWindowTabs = (aWindowData.tabs || []).filter(tab => !tab.pinned);
-      }
+      let unpinedWindowTabs = (aWindowData.tabs || []).filter(
+        tab => !tab.pinned
+      );
       aWindowData.tabs = [...pinnedTabs, ...unpinedWindowTabs];
 
       // We restore ALL the split view data in the sidebar, if the group doesn't exist in the window,
@@ -885,7 +900,9 @@ export class nsZenSessionManager {
 
     // Folders are always pinned, so we dont need to check for the pinned state here.
     aWindowData.folders = sidebar.folders;
-    aWindowData.spaces = sidebar.spaces;
+    if (sidebar.spaces?.length) {
+      aWindowData.spaces = sidebar.spaces;
+    }
     this.log("Restored sidebar data into window", {
       tabs: aWindowData.tabs?.length || 0,
       groups: aWindowData.groups?.length || 0,
@@ -911,16 +928,17 @@ export class nsZenSessionManager {
     }
     this.log("Restoring new window with Zen session data");
     void lazy.SessionStore.getCurrentState(true);
-    // We want to iterate all windows except from aWindow.__SSi (string).
+    // We want to iterate all windows except from aWindow's own ID (string).
     // SessionStoreInternal._windows is an object, with the ID as key and the
     // window data as value, so we need to filter out the values that have the
-    // same ID as aWindow.__SSi. but lets filter it into an array to make it easier to work with.
+    // same ID as aWindow's. but lets filter it into an array to make it easier to work with.
     let windows = [];
+    const currentWindowId = SessionStoreInternal.getWindowId(aWindow);
     for (const winKey of Object.keys(SessionStoreInternal._windows)) {
       const winData = SessionStoreInternal._windows[winKey];
       if (
         winData &&
-        winKey !== aWindow.__SSi &&
+        winKey !== currentWindowId &&
         !winData.isPrivate &&
         !winData.isPopup &&
         !winData.isTaskbarTab &&

@@ -2,10 +2,15 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-        content/browser/zen-images/layouts/collapsed.png                        (../../zen/images/layouts/collapsed.png)
-        content/browser/zen-images/layouts/multiple-toolbar.png                 (../../zen/images/layouts/multiple-toolbar.png)
-        content/browser/zen-images/layouts/single-toolbar.png                   (../../zen/images/layouts/single-toolbar.png)
+        content/browser/zen-images/layouts/collapsed.webp                       (../../zen/images/layouts/collapsed.webp)
+        content/browser/zen-images/layouts/multiple-toolbar.webp                (../../zen/images/layouts/multiple-toolbar.webp)
+        content/browser/zen-images/layouts/single-toolbar.webp                  (../../zen/images/layouts/single-toolbar.webp)
         content/browser/zen-images/grain-bg.png                                 (../../zen/images/grain-bg.png)
+        content/browser/zen-images/sand-bg.png                                  (../../zen/images/sand-bg.png)
+        content/browser/zen-images/denim-bg.png                                 (../../zen/images/denim-bg.png)
+        content/browser/zen-images/tweed-bg.png                                 (../../zen/images/tweed-bg.png)
+        content/browser/zen-images/tweed-bg-1x.png                              (../../zen/images/tweed-bg-1x.png)
+        content/browser/zen-images/tweed-bg-1.5x.png                            (../../zen/images/tweed-bg-1.5x.png)
         content/browser/zen-images/note-indicator.svg                           (../../zen/images/note-indicator.svg)
 
         content/browser/zen-images/downloads/download.svg                       (../../zen/images/downloads/download.svg)
@@ -16,6 +21,7 @@
         content/browser/zen-images/favicons/discord.svg                         (../../zen/images/favicons/discord.svg)
         content/browser/zen-images/favicons/figma.svg                           (../../zen/images/favicons/figma.svg)
         content/browser/zen-images/favicons/github.svg                          (../../zen/images/favicons/github.svg)
+        content/browser/zen-images/favicons/gmail.svg                           (../../zen/images/favicons/gmail.svg)
         content/browser/zen-images/favicons/notion.svg                          (../../zen/images/favicons/notion.svg)
         content/browser/zen-images/favicons/obsidian.svg                        (../../zen/images/favicons/obsidian.svg)
         content/browser/zen-images/favicons/slack.svg                           (../../zen/images/favicons/slack.svg)

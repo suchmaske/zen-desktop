@@ -61,12 +61,6 @@ ChromeUtils.defineLazyGetter(lazy, "mainAppWrapper", () =>
   document.getElementById("zen-main-app-wrapper")
 );
 
-ChromeUtils.defineESModuleGetters(
-  lazy,
-  { ZenLibrary: "moz-src:///zen/library/ZenLibrary.mjs" },
-  { global: "current" }
-);
-
 window.gZenCompactModeManager = {
   _flashTimeouts: {},
   _removeHoverFrames: {},
@@ -160,11 +154,11 @@ window.gZenCompactModeManager = {
   },
 
   get shouldBeCompact() {
-    return !document.documentElement.hasAttribute("popup-window");
+    return !gZenVerticalTabsManager.hidesTabsToolbar;
   },
 
   set preference(value) {
-    if (lazy.ZenLibrary.isLibrarySlightlyOpen) {
+    if (customElements.get("zen-library")?.isLibrarySlightlyOpen) {
       return;
     }
     if (!this.shouldBeCompact) {
@@ -242,7 +236,7 @@ window.gZenCompactModeManager = {
     // This function is called after exiting DOM fullscreen mode,
     // so we do a bit of a hack to re-calculate the URL height
     if (aInstant) {
-      gZenVerticalTabsManager.recalculateURLBarHeight(true);
+      gZenVerticalTabsManager.recalculateURLBarHeight();
     }
     if (
       !aInstant &&
@@ -1049,6 +1043,7 @@ window.gZenCompactModeManager = {
           command: () => {
             const targetWindow = window.parent || window;
             targetWindow.gBrowser.selectedTab = tab;
+            gZenUIManager.hideToast(messageId);
           },
         },
       };

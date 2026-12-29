@@ -13,10 +13,16 @@ support-files = [
 ["browser_issue_12140.js"]
 skip-if = ["os == 'mac'"] # macOS never marks closing windows for restore
 
+["browser_issue_8309.js"]
+
 ["browser_move_unloaded_tabs.js"]
+
+["browser_sync_folder_space.js"]
 
 ["browser_sync_tab_label.js"]
 
 ["browser_sync_tab_open.js"]
+
+["browser_unloaded_tab_history.js"]
 
 ["browser_window_tab_tracker_cleanup.js"]

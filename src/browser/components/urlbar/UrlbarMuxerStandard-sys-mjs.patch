@@ -1,16 +1,16 @@
 diff --git a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
-index 3bbff611a8542826980bb14a1560a61df382c3ee..3fd8c20fa92d0436510c4b03fd93325e6b962adf 100644
+index 950e6e4bb15c2ae5fa5eaa45d9a2854347880e1d..0a824bdd9d99c33deead605e6d212e1b066c64ad 100644
 --- a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
 +++ b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
-@@ -14,6 +14,7 @@ import {
- const lazy = {};
+@@ -13,6 +13,7 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  
- ChromeUtils.defineESModuleGetters(lazy, {
+ const lazy = XPCOMUtils.declareLazy({
 +  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
    QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
    SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
    UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
-@@ -806,6 +807,17 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+@@ -826,6 +827,17 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
        return false;
      }
  
@@ -28,9 +28,9 @@ index 3bbff611a8542826980bb14a1560a61df382c3ee..3fd8c20fa92d0436510c4b03fd93325e
      // Typically the first visible Suggest result is always added.
      if (result.providerName == lazy.UrlbarProviderQuickSuggest.name) {
        if (result.isHiddenExposure) {
-@@ -922,11 +934,16 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
-       result.providerName == "UrlbarProviderHeuristicFallback" &&
-       state.context.heuristicResult?.providerName !=
+@@ -952,11 +964,16 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       state.context.heuristicResult &&
+       state.context.heuristicResult.providerName !=
          "UrlbarProviderHeuristicFallback"
 +      && !(
 +        result.type == lazy.UrlbarShared.RESULT_TYPE.SEARCH &&
@@ -45,7 +45,7 @@ index 3bbff611a8542826980bb14a1560a61df382c3ee..3fd8c20fa92d0436510c4b03fd93325e
        // Discard the result if a tab-to-search result was added already.
        if (!state.canAddTabToSearch) {
          return false;
-@@ -1585,7 +1602,9 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+@@ -1642,7 +1659,9 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
        usedLimits.maxResultCount++;
      }
  

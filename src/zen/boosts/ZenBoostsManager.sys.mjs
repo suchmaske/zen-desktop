@@ -3,18 +3,106 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
-import { nsZenBoostStyles } from "resource:///modules/zen/boosts/ZenBoostStyles.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  backend: {
+    service: "@mozilla.org/zen/boosts-backend;1",
+    iid: Ci.nsIZenBoostsBackend,
+  },
+});
 
 class nsZenBoostsManager {
   registeredDomains = new Map(); // <domain, { boosts: <id, boostEntry>, activeBoostID: null }>
-  #stylesManager = new nsZenBoostStyles();
 
   #saveFilename = "zen-boosts.jsonlz4";
 
   #file = null;
 
+  static OBSERVED_TOPICS = ["zen-boost-applied", "zen-space-gradient-update"];
+
+  static CODE_FILES = [
+    ["customCSS", "css"],
+    ["customJS", "js"],
+  ];
+
   constructor() {
-    this.#readBoostsFromStore(this.notify);
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "boostsEnabledPref",
+      "zen.boosts.enabled",
+      true,
+      () => this.#syncAllBoostsToBackend()
+    );
+    for (const topic of nsZenBoostsManager.OBSERVED_TOPICS) {
+      Services.obs.addObserver(this, topic);
+    }
+    this.#readBoostsFromStore(() => {
+      this.#syncWorkspaceAccents();
+      this.#syncAllBoostsToBackend();
+      this.notify();
+    });
+  }
+
+  init() {}
+
+  observe(subject, topic) {
+    switch (topic) {
+      case "zen-boost-applied":
+        this.#applySizeOverride(subject);
+        break;
+      case "zen-space-gradient-update":
+        this.#syncWorkspaceAccents();
+        break;
+    }
+  }
+
+  #syncBoostToBackend(domain) {
+    const enabled = this.boostsEnabledPref && !Services.appinfo.inSafeMode;
+    if (enabled && this.registeredBoostForDomain(domain)) {
+      const { boostData } = this.loadActiveBoostFromStore(domain).boostEntry;
+      lazy.backend.setBoostForDomain(domain, boostData);
+    } else {
+      lazy.backend.removeBoostForDomain(domain);
+    }
+  }
+
+  #syncAllBoostsToBackend() {
+    lazy.backend.removeAllBoosts();
+    for (const domain of this.registeredDomains.keys()) {
+      this.#syncBoostToBackend(domain);
+    }
+  }
+
+  #syncWorkspaceAccents() {
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const colors =
+        win.gZenWorkspaces?.getActiveWorkspace()?.theme?.gradientColors ?? [];
+      const primary = colors.find(color => color.isPrimary) ?? colors[0];
+      if (primary?.c) {
+        lazy.backend.setWorkspaceAccent(win.browsingContext, ...primary.c);
+      }
+    }
+  }
+
+  #applySizeOverride(windowGlobal) {
+    const domain = windowGlobal.documentURI?.asciiHost;
+    const browser = windowGlobal.browsingContext.top.embedderElement;
+    if (!domain || !browser || !this.registeredBoostForDomain(domain)) {
+      return;
+    }
+    const { boostData } = this.loadActiveBoostFromStore(domain).boostEntry;
+    this.updateBoostSizeOverride(browser, boostData.sizeOverride);
+  }
+
+  updateBoostSizeOverride(browser, sizeOverride, disable = false) {
+    if (
+      sizeOverride &&
+      isFinite(sizeOverride) &&
+      (sizeOverride !== 1 || disable)
+    ) {
+      browser.documentGlobal.FullZoom?.setZoom(sizeOverride, browser);
+    }
   }
 
   /**
@@ -100,8 +188,8 @@ class nsZenBoostsManager {
       }
     }
 
-    this.#stylesManager.invalidateStyleForDomain(domain);
-    this.notify(true);
+    this.#syncBoostToBackend(domain);
+    this.notify();
 
     this.#writeToDisk(this.registeredDomains);
   }
@@ -142,6 +230,7 @@ class nsZenBoostsManager {
         zapSelectors: [],
         focusSelectors: [],
         customCSS: "",
+        customJS: "",
 
         changeWasMade: false,
       },
@@ -278,6 +367,10 @@ class nsZenBoostsManager {
       return;
     }
 
+    if (!this.isSafeSelector(selector)) {
+      return;
+    }
+
     const entries = this.#selectorsForMode(boost.boostEntry.boostData, mode);
     if (!entries.includes(selector)) {
       entries.push(selector);
@@ -327,7 +420,7 @@ class nsZenBoostsManager {
     Services.obs.notifyObservers(null, "zen-boosts-active-change", { id });
 
     this.#writeToDisk(this.registeredDomains);
-    this.#stylesManager.invalidateStyleForDomain(domain);
+    this.#syncBoostToBackend(domain);
     this.notify();
   }
 
@@ -342,13 +435,11 @@ class nsZenBoostsManager {
 
     if (domainEntry) {
       if (domainEntry.boostEntries.has(id)) {
-        let unloadStyles = false;
         if (domainEntry.activeBoostId === id) {
           domainEntry.activeBoostId = null;
           Services.obs.notifyObservers(null, "zen-boosts-active-change", {
             id: null,
           });
-          unloadStyles = true;
         } else {
           domainEntry.activeBoostId = id;
           Services.obs.notifyObservers(null, "zen-boosts-active-change", {
@@ -357,8 +448,8 @@ class nsZenBoostsManager {
         }
 
         this.#writeToDisk(this.registeredDomains);
-        this.#stylesManager.invalidateStyleForDomain(domain);
-        this.notify(unloadStyles);
+        this.#syncBoostToBackend(domain);
+        this.notify();
       }
     }
   }
@@ -404,18 +495,15 @@ class nsZenBoostsManager {
     const domainEntry = this.#getOrCreateDomainEntry(domain);
     domainEntry.boostEntries.set(id, boostEntry);
 
-    this.#stylesManager.invalidateStyleForDomain(domain);
+    this.#syncBoostToBackend(domain);
     this.notify();
   }
 
   /**
-   * Notifies all observers that boost data has been updated.
-   * This triggers a 'zen-boosts-update' notification event.
-   *
-   * @param {boolean} unloadStyles - Whether to unload styles during the update.
+   * Notifies the boosts UI that boost data has been updated.
    */
-  notify(unloadStyles = false) {
-    Services.obs.notifyObservers(null, "zen-boosts-update", { unloadStyles });
+  notify() {
+    Services.obs.notifyObservers(null, "zen-boosts-update");
   }
 
   /**
@@ -457,12 +545,12 @@ class nsZenBoostsManager {
   }
 
   /**
-   * Gets the directory path where user css is stored in the user's profile directory.
+   * Gets the directory path where user code is stored in the user's profile directory.
    *
-   * @returns {string} The full path to the boost userCSS directory.
+   * @returns {string} The full path to the boost user code directory.
    * @private
    */
-  get #cssPath() {
+  get #codePath() {
     const profilePath = PathUtils.profileDir;
     return PathUtils.join(profilePath, "zen-boosts");
   }
@@ -487,10 +575,12 @@ class nsZenBoostsManager {
     for (const [domain, entry] of Object.entries(raw)) {
       const boostsMap = new Map();
       for (const [id, boostEntry] of Object.entries(entry.boostEntries ?? {})) {
-        // Reuinite the user css with the boost data if any exists
-        const userCSS = await this.#readBoostCSS(id);
-        if (userCSS) {
-          boostEntry.boostData.customCSS = userCSS;
+        // Reuinite the user code with the boost data if any exists
+        for (const [key, extension] of nsZenBoostsManager.CODE_FILES) {
+          const code = await this.#readBoostCode(id, extension);
+          if (code) {
+            boostEntry.boostData[key] = code;
+          }
         }
 
         boostsMap.set(id, boostEntry);
@@ -506,22 +596,21 @@ class nsZenBoostsManager {
   }
 
   /**
-   * Reads the user CSS of a boost with the given id from the dedicated folder.
+   * Reads the user code of a boost with the given id from the dedicated folder.
    * Returns null if the file doesn't exist.
    *
    * @param {string} id - The id of the boost
-   * @returns {string|null} Returns the user CSS or null
+   * @param {string} extension - "css" or "js"
+   * @returns {string|null} Returns the user code or null
    */
-  async #readBoostCSS(id) {
-    const fileName = `${id}.css`;
-    const directoryPath = this.#cssPath;
-    const savePath = PathUtils.join(directoryPath, fileName);
+  async #readBoostCode(id, extension) {
+    const directoryPath = this.#codePath;
+    const savePath = PathUtils.join(directoryPath, `${id}.${extension}`);
 
     await IOUtils.makeDirectory(directoryPath, { createAncestors: true });
 
     if (await IOUtils.exists(savePath)) {
-      const css = await IOUtils.readUTF8(savePath);
-      return css;
+      return IOUtils.readUTF8(savePath);
     }
 
     return null;
@@ -539,11 +628,12 @@ class nsZenBoostsManager {
     for (const [domain, entry] of map) {
       const boostsObj = {};
       for (const [id, boostEntry] of entry.boostEntries) {
-        // Split the user css from the boost data
+        // Split the user code from the boost data
         boostsObj[id] = structuredClone(boostEntry);
-        delete boostsObj[id].boostData.customCSS;
-
-        this.#writeBoostCSS(id, boostEntry.boostData.customCSS);
+        for (const [key, extension] of nsZenBoostsManager.CODE_FILES) {
+          delete boostsObj[id].boostData[key];
+          this.#writeBoostCode(id, extension, boostEntry.boostData[key]);
+        }
       }
       obj[domain] = {
         activeBoostId: entry.activeBoostId ?? null,
@@ -556,24 +646,63 @@ class nsZenBoostsManager {
   }
 
   /**
-   * Writes the user CSS of a boost with the given id to a dedicated folder.
+   * Writes the user code of a boost with the given id to a dedicated folder.
    *
    * @param {string} id - The id of the boost
-   * @param {string} css - The user CSS
+   * @param {string} extension - "css" or "js"
+   * @param {string} code - The user code
    */
-  async #writeBoostCSS(id, css) {
-    const fileName = `${id}.css`;
-    const directoryPath = this.#cssPath;
-    const savePath = PathUtils.join(directoryPath, fileName);
+  async #writeBoostCode(id, extension, code) {
+    const directoryPath = this.#codePath;
+    const savePath = PathUtils.join(directoryPath, `${id}.${extension}`);
 
-    if (!css || css.trim() === "") {
+    if (!code || code.trim() === "") {
       if (await IOUtils.exists(savePath)) {
         await IOUtils.remove(savePath);
       }
       return;
     }
     await IOUtils.makeDirectory(directoryPath, { createAncestors: true });
-    await IOUtils.writeUTF8(savePath, css);
+    await IOUtils.writeUTF8(savePath, code);
+  }
+
+  /**
+   * @param {object} boostData - The boost data
+   * @returns {boolean} Whether the boost runs JavaScript on its site. Such a
+   *   boost stays on this profile: it cannot be shared, exported or imported.
+   */
+  boostHasJS(boostData) {
+    return (
+      typeof boostData?.customJS === "string" && !!boostData.customJS.trim()
+    );
+  }
+
+  /**
+   * The JavaScript the active boost of a page runs on it.
+   *
+   * @param {nsIURI} uri - The URI of a top-level document
+   * @returns {string|null} The script, or null when there is none to run
+   */
+  scriptForURI(uri) {
+    if (
+      !this.boostsEnabledPref ||
+      Services.appinfo.inSafeMode ||
+      !this.canBoostSite(uri)
+    ) {
+      return null;
+    }
+    const domain = uri.asciiHost;
+    if (!this.registeredBoostForDomain(domain)) {
+      return null;
+    }
+    const { boostData } = this.loadActiveBoostFromStore(domain).boostEntry;
+    return this.boostHasJS(boostData) ? boostData.customJS : null;
+  }
+
+  #showToast(messageId) {
+    Services.wm
+      .getMostRecentWindow("navigator:browser")
+      ?.gZenUIManager?.showToast(messageId);
   }
 
   /**
@@ -608,22 +737,6 @@ class nsZenBoostsManager {
   }
 
   /**
-   * Gets from cache or creates and caches a new style sheet for the given boost data.
-   *
-   * @param {string} domain - The domain of the boosts.
-   * @returns {nsIStyleSheet} The style sheet corresponding to the boost data.
-   */
-  getStyleSheetForBoost(domain) {
-    const boost = this.loadActiveBoostFromStore(domain);
-    if (!boost) {
-      return null;
-    }
-
-    const { boostData } = boost.boostEntry;
-    return this.#stylesManager.getStyleForBoost(boostData, domain);
-  }
-
-  /**
    * Opens the boost editor in a new popup window.
    *
    * @param {Window} parentWindow - The parent browser window
@@ -649,12 +762,12 @@ class nsZenBoostsManager {
     const width = parentWindow.outerWidth;
     const height = parentWindow.outerHeight;
     const editorWidth = 185;
-    const editorHeight = 629;
+    const editorHeight = 685;
     const pad = 20;
 
-    let left = screenX + width + pad;
+    let left = screenX + width - editorWidth / 2;
     if (this.#areTabsOnRightSide()) {
-      left = screenX - (editorWidth + pad);
+      left = screenX - editorWidth / 2;
     }
 
     let top = screenY + height / 2 - editorHeight / 2;
@@ -682,8 +795,11 @@ class nsZenBoostsManager {
             "nsIWebProgressListener",
             "nsISupportsWeakReference",
           ]),
-          onLocationChange: webProgress => {
-            if (webProgress.isTopLevel) {
+          onLocationChange: (webProgress, request, location, flags) => {
+            if (
+              webProgress.isTopLevel &&
+              !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_RELOAD)
+            ) {
               editor.close();
             }
           },
@@ -737,6 +853,195 @@ class nsZenBoostsManager {
   }
 
   /**
+   * Opens the dialog that shares a boost as a link.
+   *
+   * @param {Window} parentWindow - The browser window to show the dialog in
+   * @param {object} boost - The boost: { id, domain, boostEntry }
+   * @param {MozBrowser} [browser] - The browser showing the boosted page
+   * @returns {Promise<void>} Resolves once the dialog closes
+   */
+  shareBoost(parentWindow, boost, browser = null) {
+    if (this.boostHasJS(boost.boostEntry.boostData)) {
+      this.#showToast("zen-boost-share-js-toast");
+      return Promise.resolve();
+    }
+    return parentWindow.gDialogBox.open(
+      "chrome://browser/content/zen-components/windows/zen-boost-share.xhtml",
+      { parentWindow, browser, boost }
+    );
+  }
+
+  isValidSharedDomain(domain) {
+    if (typeof domain !== "string" || !/^[a-z0-9.-]{1,253}$/i.test(domain)) {
+      return false;
+    }
+    try {
+      return new URL(`https://${domain}/`).host === domain.toLowerCase();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
+   * Opens the dialog that offers a shared boost and, once the user has added
+   * it, shows the boosted site in a new tab.
+   *
+   * @param {Window} parentWindow - The browser window to show the dialog in
+   * @param {object} shared - The shared boost, as in share.schema.json
+   * @param {string} [author] - The sharer's name from the share server
+   * @returns {Promise<boolean>} Whether the boost was added
+   */
+  async receiveBoost(parentWindow, shared, author = null) {
+    if (!this.isValidSharedDomain(shared?.domain)) {
+      return false;
+    }
+    if (this.boostHasJS(shared.boostData)) {
+      this.#showToast("zen-boost-import-js-toast");
+      return false;
+    }
+    const args = { parentWindow, shared, author, added: false };
+    await parentWindow.gDialogBox.open(
+      "chrome://browser/content/zen-components/windows/zen-boost-receive.xhtml",
+      args
+    );
+    if (args.added) {
+      parentWindow.gZenUIManager.openAndChangeToTab(
+        `https://${shared.domain}/`
+      );
+    }
+    return args.added;
+  }
+
+  /**
+   * Turns shared boost data into boost data this version understands.
+   *
+   * @param {object} data - Boost data from a share
+   * @param {string} name - The shared boost's name
+   * @returns {object} Boost data for a new entry
+   */
+  boostDataFromShared(data, name) {
+    const result = this.getEmptyBoostEntry().boostData;
+    const sameShape = (value, template) =>
+      Array.isArray(template)
+        ? Array.isArray(value)
+        : typeof value === typeof template &&
+          (value !== null) === (template !== null);
+    for (const [key, template] of Object.entries(result)) {
+      let value = data?.[key];
+      // The editor stores slider values as strings.
+      if (
+        typeof template === "number" &&
+        typeof value === "string" &&
+        value.trim()
+      ) {
+        value = Number(value);
+      }
+      if (!sameShape(value, template)) {
+        continue;
+      }
+      if (Array.isArray(template)) {
+        result[key] = value.filter(item => typeof item === "string");
+      } else if (typeof template === "object" && template !== null) {
+        const merged = { ...template };
+        for (const [field, fieldValue] of Object.entries(value)) {
+          if (
+            field in template &&
+            typeof fieldValue === typeof template[field]
+          ) {
+            merged[field] = fieldValue;
+          }
+        }
+        result[key] = merged;
+      } else if (typeof template === "number") {
+        result[key] = Number.isFinite(value) ? value : template;
+      } else {
+        result[key] = value;
+      }
+    }
+    result.customCSS = this.sanitizeSharedCSS(result.customCSS);
+    result.customJS = "";
+    for (const key of ["zapSelectors", "focusSelectors"]) {
+      result[key] = result[key].filter(selector =>
+        this.isSafeSelector(selector)
+      );
+    }
+    result.fontFamily = /^[\w\s,'"-]*$/.test(result.fontFamily)
+      ? result.fontFamily
+      : "";
+    if (
+      !["none", "uppercase", "lowercase", "capitalize"].includes(
+        result.textCaseOverride
+      )
+    ) {
+      result.textCaseOverride = "none";
+    }
+    result.boostName = name || result.boostName;
+    result.changeWasMade = true;
+    return result;
+  }
+
+  /**
+   * Removes everything that could make a page load a resource from CSS that
+   * came from somebody else. Backslashes go first, since the CSS parser reads
+   * `u\72l()` as `url()`.
+   *
+   * @param {string} css
+   * @returns {string}
+   */
+  sanitizeSharedCSS(css) {
+    return String(css || "")
+      .replace(/\\/g, "")
+      .replace(/@import\b[^;{]*;?/gi, " ")
+      .replace(/\b(?:url|src|image-set|image)\s*\([^)]*\)?/gi, "none");
+  }
+
+  /**
+   * Whether a selector that came from a page or from somebody else can go in
+   * front of a rule block without adding rules of its own.
+   *
+   * @param {string} selector
+   * @returns {boolean}
+   */
+  isSafeSelector(selector) {
+    if (typeof selector !== "string" || !selector.trim()) {
+      return false;
+    }
+    const closers = [];
+    for (let i = 0; i < selector.length; i++) {
+      const char = selector[i];
+      const quote = /["']/.test(closers.at(-1)) ? closers.at(-1) : null;
+      if (/[\n\r\f\0]/.test(char)) {
+        return false;
+      }
+      if (char === "\\") {
+        if (++i >= selector.length || /[\n\r\f]/.test(selector[i])) {
+          return false;
+        }
+      } else if (quote) {
+        if (char === quote) {
+          closers.pop();
+        }
+      } else if (char === '"' || char === "'") {
+        closers.push(char);
+      } else if (char === "(") {
+        closers.push(")");
+      } else if (char === "[") {
+        closers.push("]");
+      } else if (char === ")" || char === "]") {
+        if (closers.pop() !== char) {
+          return false;
+        }
+      } else if (
+        /[{};@]/.test(char) ||
+        (char === "/" && selector[i + 1] === "*")
+      ) {
+        return false;
+      }
+    }
+    return !closers.length;
+  }
+
+  /**
    * Will spawn a file save dialog and export the selected boost
    *
    * @param {Window} parentWindow The window that will instance the file picker
@@ -744,6 +1049,11 @@ class nsZenBoostsManager {
    * @returns {Promise<void>} Returns a promise which will be resolved after the export action is complete
    */
   exportBoost(parentWindow, boostData) {
+    if (this.boostHasJS(boostData)) {
+      this.#showToast("zen-boost-export-js-toast");
+      return Promise.resolve(false);
+    }
+
     // From: firefox-main/browser/base/content/browser-commands.js:354
     // https://searchfox.org/firefox-main/source/browser/base/content/browser-commands.js#355:~:text=try%20%7B-,const,fp%2Eopen%28fpCallback%29%3B
 
@@ -821,7 +1131,13 @@ class nsZenBoostsManager {
         if (result === nsIFilePicker.returnOK && fp.file) {
           try {
             const fileContent = await IOUtils.readUTF8(fp.file.path);
-            resolve(JSON.parse(fileContent));
+            const data = JSON.parse(fileContent);
+            if (this.boostHasJS(data)) {
+              this.#showToast("zen-boost-import-js-toast");
+              resolve(null);
+              return;
+            }
+            resolve(this.boostDataFromShared(data, data?.boostName));
           } catch (e) {
             console.error("Import failed:", e);
             resolve(null);

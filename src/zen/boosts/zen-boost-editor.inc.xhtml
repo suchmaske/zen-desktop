@@ -14,6 +14,7 @@
   xmlns="http://www.w3.org/1999/xhtml"
   id="zenBoostWindow"
   windowtype="Zen:BoostEditor"
+  zen-keep-opener-active="true"
   alwaysontop="true"
   customtitlebar="true"
   sizemode="normal"
@@ -47,7 +48,7 @@
       <button data-l10n-id="zen-boost-shuffle" id="zen-boost-shuffle" class="subviewbutton mod-button title-button"></button>
     </hbox>
     <vbox flex="1" id="zen-boost-filter-wrapper">
-      <hbox class="zen-boost-color-picker-gradient zen-boost-panel-disabled">
+      <hbox class="zen-boost-color-picker-gradient zen-boost-panel-disabled zen-squircle-before">
         <button data-l10n-id="zen-boost-magic-theme" id="zen-boost-magic-theme" class="subviewbutton mod-button"></button>
         <html:div id="zen-boost-color-picker-dot-primary" class="zen-boost-color-picker-dot no-squircles"></html:div>
         <html:div id="zen-boost-color-picker-dot-secondary" class="zen-boost-color-picker-dot no-squircles"></html:div>
@@ -91,10 +92,14 @@
         <html:p data-l10n-id="zen-boost-focus" id="zen-boost-focus-text"></html:p>
         <html:p id="zen-boost-focus-value"></html:p>
       </button>
+
+      <button id="zen-boost-code" class="subviewbutton mod-button big-button toggleable-button">
+        <html:p data-l10n-id="zen-boost-code" id="zen-boost-code-text"></html:p>
+      </button>
     </vbox>
     <hbox id="zen-boost-footer-wrapper">
-      <button id="zen-boost-code" class="subviewbutton mod-button big-button">
-        <html:p data-l10n-id="zen-boost-code" id="zen-boost-code-text"></html:p>
+      <button id="zen-boost-share" mode="blue" class="subviewbutton mod-button big-button">
+        <html:p data-l10n-id="zen-boost-share" id="zen-boost-share-text"></html:p>
       </button>
     </hbox>
   </vbox>
@@ -103,15 +108,50 @@
       <button id="zen-boost-back" class="subviewbutton mod-button big-button">
         <html:p data-l10n-id="zen-boost-back" id="zen-boost-back-text"></html:p>
       </button>
+      <hbox id="zen-boost-code-language">
+        <button id="zen-boost-code-css" class="subviewbutton" enabled="true">
+          <html:p data-l10n-id="zen-boost-code-css"></html:p>
+        </button>
+        <button id="zen-boost-code-js" class="subviewbutton" enabled="false">
+          <html:p data-l10n-id="zen-boost-code-js"></html:p>
+        </button>
+      </hbox>
     </hbox>
 
     <vbox flex="1" id="zen-boost-code-editor">
     </vbox>
 
+    <hbox id="zen-boost-js-notice" hidden="true">
+      <html:p data-l10n-id="zen-boost-js-notice"></html:p>
+      <button data-l10n-id="zen-boost-js-notice-close" id="zen-boost-js-notice-close" class="subviewbutton"></button>
+    </hbox>
+
     <hbox id="zen-boost-code-bottom-bar">
       <button data-l10n-id="zen-boost-css-picker" id="zen-boost-css-picker" class="subviewbutton mod-button big-button toggleable-button"></button>
       <button data-l10n-id="zen-boost-css-inspector" id="zen-boost-css-inspector" class="subviewbutton mod-button big-button"></button>
+      <hbox id="zen-boost-js-run" hidden="true">
+        <html:p data-l10n-id="zen-boost-js-refresh"></html:p>
+        <button data-l10n-id="zen-boost-js-refresh-button" id="zen-boost-js-refresh" class="subviewbutton mod-button big-button"></button>
+      </hbox>
     </hbox>
+  </vbox>
+
+  <vbox id="zen-boost-intro" hidden="true">
+    <vbox id="zen-boost-intro-sheet">
+      <vbox id="zen-boost-intro-card">
+        <html:div id="zen-boost-intro-icon"></html:div>
+        <html:h1 data-l10n-id="zen-boost-intro-title"></html:h1>
+        <html:p id="zen-boost-intro-description"><html:b data-l10n-name="domain"></html:b></html:p>
+      </vbox>
+      <vbox id="zen-boost-intro-actions">
+        <button id="zen-boost-intro-accept" mode="blue" class="subviewbutton mod-button big-button">
+          <html:p data-l10n-id="zen-boost-intro-accept"></html:p>
+        </button>
+        <button id="zen-boost-intro-later" class="subviewbutton mod-button big-button">
+          <html:p data-l10n-id="zen-boost-intro-later"></html:p>
+        </button>
+      </vbox>
+    </vbox>
   </vbox>
 
   <popupset id="mainPopupSet">

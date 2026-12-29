@@ -1,8 +1,8 @@
 diff --git a/browser/components/migration/MigrationUtils.sys.mjs b/browser/components/migration/MigrationUtils.sys.mjs
-index e366c09df3e7b54d24e0d84bb63b950cbda95110..11c056ab5ae747254495f5523fc3228a7d47614c 100644
+index de0a21244ae34e06905a49a3170d8c89b341e159..d6d3187d9f8355b0cad0c55bb2012733dee5788a 100644
 --- a/browser/components/migration/MigrationUtils.sys.mjs
 +++ b/browser/components/migration/MigrationUtils.sys.mjs
-@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -17,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
    setTimeout: "resource://gre/modules/Timer.sys.mjs",
    MigrationWizardConstants:
      "chrome://browser/content/migration/migration-wizard-constants.mjs",
@@ -10,22 +10,29 @@ index e366c09df3e7b54d24e0d84bb63b950cbda95110..11c056ab5ae747254495f5523fc3228a
  });
  
  ChromeUtils.defineLazyGetter(
-@@ -116,6 +117,14 @@ const MIGRATOR_MODULES = Object.freeze({
-     moduleURI: "resource:///modules/ChromeProfileMigrator.sys.mjs",
+@@ -74,8 +75,7 @@ const MIGRATOR_MODULES = Object.freeze({
+   // The following migrators are all variants of the ChromeProfileMigrator
+ 
+   ArcProfileMigrator: {
+-    moduleURI:
+-      "moz-src:///browser/components/migration/ChromeProfileMigrator.sys.mjs",
++    moduleURI: "resource:///modules/zen/ZenProfileMigrators.sys.mjs",
      platforms: ["macosx", "win"],
    },
-+  ArcProfileMigrator: {
+   BraveProfileMigrator: {
+@@ -139,6 +139,11 @@ const MIGRATOR_MODULES = Object.freeze({
+     platforms: ["macosx", "win"],
+   },
+ 
++  DiaProfileMigrator: {
 +    moduleURI: "resource:///modules/zen/ZenProfileMigrators.sys.mjs",
 +    platforms: ["macosx", "win"],
 +  },
-+  DiaProfileMigrator: {
-+    moduleURI: "resource:///modules/zen/ZenProfileMigrators.sys.mjs",
-+    platforms: ["macosx"],
-+  },
- 
++
    InternalTestingProfileMigrator: {
-     moduleURI: "resource:///modules/InternalTestingProfileMigrator.sys.mjs",
-@@ -207,6 +216,7 @@ class MigrationUtils {
+     moduleURI:
+       "moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs",
+@@ -232,6 +237,7 @@ class MigrationUtils {
      SESSION: 0x0080,
      PAYMENT_METHODS: 0x0100,
      EXTENSIONS: 0x0200,
@@ -33,7 +40,7 @@ index e366c09df3e7b54d24e0d84bb63b950cbda95110..11c056ab5ae747254495f5523fc3228a
    });
  
    /**
-@@ -519,6 +529,8 @@ class MigrationUtils {
+@@ -544,6 +550,8 @@ class MigrationUtils {
        "Google Chrome": "chrome", // Windows, Linux
        Chrome: "chrome", // OS X
        Chromium: "chromium", // Windows, OS X
@@ -42,7 +49,7 @@ index e366c09df3e7b54d24e0d84bb63b950cbda95110..11c056ab5ae747254495f5523fc3228a
        "Chromium Web Browser": "chromium", // Linux
        "360\u5b89\u5168\u6d4f\u89c8\u5668": "chromium-360se",
      };
-@@ -831,6 +843,7 @@ class MigrationUtils {
+@@ -925,6 +933,7 @@ class MigrationUtils {
              true /* aForceVisible */
            ).catch(console.error);
          }
